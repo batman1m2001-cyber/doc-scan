@@ -20,8 +20,7 @@ from .pipeline import Config, OCRPipeline
 def draw(img: np.ndarray, page) -> np.ndarray:
     vis = img.copy()
     for w in page.words:
-        color = (0, 0, 255) if w.engine == "vietocr" else (255, 0, 0)
-        cv2.polylines(vis, [np.array(w.box, np.int32)], True, color, 2)
+        cv2.polylines(vis, [np.array(w.box, np.int32)], True, (0, 0, 255), 2)
     return vis
 
 
@@ -31,7 +30,6 @@ def main():
     ap.add_argument("-o", "--out", type=Path, default=Path("output"))
     ap.add_argument("--dpi", type=int, default=200, help="PDF render DPI")
     ap.add_argument("--det", default="det_tiny.onnx", help="detection model file in models/")
-    ap.add_argument("--no-vietocr", action="store_true", help="Paddle recognizer only (no Vietnamese tones!)")
     ap.add_argument("--no-doc-ori", action="store_true", help="skip page 0/90/180/270 classification")
     ap.add_argument("--textline-ori", action="store_true", help="fix upside-down lines (slower)")
     ap.add_argument("--threads", type=int, default=0)
@@ -40,7 +38,7 @@ def main():
     a = ap.parse_args()
 
     t = time.perf_counter()
-    ocr = OCRPipeline(Config(det_model=a.det, use_vietocr=not a.no_vietocr, use_doc_orientation=not a.no_doc_ori,
+    ocr = OCRPipeline(Config(det_model=a.det, use_doc_orientation=not a.no_doc_ori,
                              use_textline_orientation=a.textline_ori, threads=a.threads))
     print(f"models loaded in {time.perf_counter() - t:.2f}s")
 

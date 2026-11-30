@@ -1,16 +1,12 @@
-"""Text-line recognizers.
-
-VietOCRRecognizer : VietOCR vgg_seq2seq exported to encoder.onnx + decoder.onnx (greedy loop here).
-PaddleRecognizer  : PP-OCRv6 rec (CTC) — no Vietnamese tone marks, used as fallback for CJK etc.
-"""
+"""Text-line recognition: VietOCR vgg_seq2seq exported to encoder.onnx + decoder.onnx (greedy loop here)."""
 
 from __future__ import annotations
 
 import json
 import math
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import cv2
 import numpy as np
@@ -146,40 +142,3 @@ def split_long_line(img: np.ndarray, max_ratio: float, target_ratio: float = 0.8
         start = best
     bounds = [0, *cuts, w]
     return [img[:, a:b] for a, b in zip(bounds, bounds[1:])], seps
-
-
-class PaddleRecognizer:
-    def __init__(self, model: Path | str, dict_path: Path | str | None = None, threads: int = 0, height: int = 48):
-        model = Path(model)
-        self.sess = session(model, threads)
-        dict_path = Path(dict_path) if dict_path else model.with_suffix(".dict.txt")
-        chars = dict_path.read_text(encoding="utf-8").split("\n")
-        self.chars = ["<blank>"] + chars + [" "]
-        self.height = height
-
-    def __call__(self, crops: list[np.ndarray], batch: int = 16) -> list[tuple[str, float]]:
-        ratios = [c.shape[1] / max(c.shape[0], 1) for c in crops]
-        order = np.argsort(ratios)  # batch similar widths together
-        results: list[tuple[str, float]] = [("", 0.0)] * len(crops)
-        for s in range(0, len(order), batch):
-            part = order[s : s + batch]
-            max_ratio = max(320 / self.height, max(ratios[i] for i in part))
-            width = int(math.ceil(self.height * max_ratio))
-            x = np.zeros((len(part), 3, self.height, width), np.float32)
-            for j, i in enumerate(part):
-                c = crops[i]
-                rw = min(width, int(math.ceil(self.height * c.shape[1] / c.shape[0])))
-                r = cv2.resize(c, (rw, self.height)).astype(np.float32)
-                x[j, :, :, :rw] = ((r / 255.0 - 0.5) / 0.5).transpose(2, 0, 1)
-            prob = self.sess.run(None, {"x": x})[0]
-            for j, i in enumerate(part):
-                results[i] = self._ctc(prob[j])
-        return results
-
-    def _ctc(self, prob: np.ndarray) -> tuple[str, float]:
-        idx, p = prob.argmax(1), prob.max(1)
-        keep = np.ones(len(idx), bool)
-        keep[1:] = idx[1:] != idx[:-1]
-        keep &= idx != 0
-        text = "".join(self.chars[i] for i in idx[keep])
-        return text, float(p[keep].mean()) if keep.any() else 0.0

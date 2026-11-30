@@ -5,8 +5,8 @@ CPU OCR for scanned Vietnamese documents (PDF / images). Pure ONNX Runtime — n
 ```
 page → page orientation (0/90/180/270) → PP-OCRv6 text detection → skew estimate
      → perspective crop per line → long lines split at word gaps
-     → VietOCR recognition ── low confidence + CJK? → PP-OCRv6 rec fallback
-     → JSON (boxes, text, score, engine) + plain text
+     → VietOCR recognition
+     → JSON (boxes, text, score) + plain text
 ```
 
 ## Setup
@@ -22,8 +22,6 @@ models/
   det_tiny.onnx          PP-OCRv6 tiny det            1.7 MB
   doc_ori.onnx           PP-LCNet_x1_0_doc_ori        6.8 MB
   textline_ori.onnx      PP-LCNet_x0_25_textline_ori  1.0 MB  (only with --textline-ori)
-  rec_small.onnx         PP-OCRv6 small rec          21   MB  (fallback; no Vietnamese tone marks)
-  rec_small.dict.txt
   vietocr/encoder.onnx   VietOCR vgg_seq2seq         84   MB
   vietocr/decoder.onnx                                5   MB
   vietocr/vocab.json
@@ -45,7 +43,7 @@ for page in load_pages("input.pdf"):
     print("\n".join(result.lines))
 ```
 
-Output: `output/<name>.json` (per page: words with 4-point box, text, score, engine; grouped lines; timings)
+Output: `output/<name>.json` (per page: words with 4-point box, text, score; grouped lines; timings)
 and `output/<name>.txt`.
 
 ## Notes
