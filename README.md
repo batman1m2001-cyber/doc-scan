@@ -1,12 +1,12 @@
 # doc-scan
 
-CPU OCR for scanned Vietnamese documents (PDF / images). Pure ONNX Runtime — no paddlepaddle, no torch.
+CPU OCR for scanned and photographed Vietnamese documents (PDF / images). Pure ONNX Runtime — no
+paddlepaddle, no torch — wired as an [operonx](https://github.com/batman1m2001-cyber/Operonx) graph.
 
 ```
-page → page orientation (0/90/180/270) → PP-OCRv6 text detection → skew estimate
-     → perspective crop per line → long lines split at word gaps
-     → VietOCR recognition
-     → JSON (boxes, text, score) + plain text
+read_page → fix_orientation (0/90/180/270) → unwarp_page (UVDoc, optional)
+          → detect_text (PP-OCRv6) → recognise_text (VietOCR; long lines split at word gaps)
+          → assemble_page (words with box + src_box, lines, text)
 ```
 
 ## Setup
@@ -15,13 +15,14 @@ page → page orientation (0/90/180/270) → PP-OCRv6 text detection → skew es
 uv sync
 ```
 
-Models are not in git. Put them in `models/` (or point `DOCSCAN_MODELS` elsewhere):
+Models are not in git. Put them in `data/models/` (or point `DOCSCAN_MODELS` elsewhere):
 
 ```
-models/
+data/models/
   det_tiny.onnx          PP-OCRv6 tiny det            1.7 MB
   doc_ori.onnx           PP-LCNet_x1_0_doc_ori        6.8 MB
-  textline_ori.onnx      PP-LCNet_x0_25_textline_ori  1.0 MB  (only with --textline-ori)
+  textline_ori.onnx      PP-LCNet_x0_25_textline_ori  1.0 MB  (only with textline_ori=true)
+  uvdoc.onnx             UVDoc (grid head)           31.6 MB  (only with unwarp=true)
   vietocr/encoder.onnx   VietOCR vgg_seq2seq         84   MB
   vietocr/decoder.onnx                                5   MB
   vietocr/vocab.json
@@ -30,23 +31,29 @@ models/
 ## Run
 
 ```bash
-uv run docscan input.pdf -o output          # --vis, --textline-ori, --no-doc-ori, --dpi 200, -q
+uv run operonx run ocr                                      # every page under data/inbox/
+DOCSCAN_INPUT=scan.pdf uv run operonx run ocr               # one file (or a folder)
+uv run operonx run ocr --set unwarp=true --set dpi=300      # flatten photographed/curled pages
+uv run operonx run ocr --resume                             # skip pages already done
 ```
+
+One line per page in `out/ocr.jsonl`: `text`, `lines`, `words` (`box` on the processed page,
+`src_box` on the input page, `text`, `score`), `rotation`, `skew`, `unwarped`.
+Graph inputs: `dpi` (200), `doc_ori` (true), `unwarp` (false), `textline_ori` (false).
+
+From Python:
 
 ```python
-from docscan.common import load_pages
-from docscan.pipeline import OCRPipeline
+import asyncio
+from operonx import Operon
+from ocr import ocr_page   # with src/ on the path
 
-ocr = OCRPipeline()
-for page in load_pages("input.pdf"):
-    result, upright_img = ocr(page)          # optional: progress=lambda stage, done, total: ...
-    print("\n".join(result.lines))
+out = asyncio.run(Operon(ocr_page, params={"id": None, "path": None}).run(inputs={"id": "a", "path": "scan.pdf"}))
+print(out["text"])
 ```
-
-Output: `output/<name>.json` (per page: words with 4-point box, text, score; grouped lines; timings)
-and `output/<name>.txt`.
 
 ## Notes
 
-- ~6–7 s/page at 200 dpi on a 6-core i7 (detection ~1.3 s, VietOCR ~5.5 s).
+- ~5–7 s/page at 200 dpi on a 6-core i7 (detection ~1.3 s, VietOCR ~4–5.5 s, UVDoc ~0.7 s).
 - VietOCR was trained on lines ≤ 512 px wide at 32 px height; longer lines are split at word gaps.
+- `AGENTS.md` is the guide for coding assistants; `uv run operonx check` verifies the project.

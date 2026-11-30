@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .common import imagenet_chw, session
+from ._onnx import imagenet_chw, session
 
 
 class DocOrientation:

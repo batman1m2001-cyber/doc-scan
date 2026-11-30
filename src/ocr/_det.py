@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 import pyclipper
 
-from .common import imagenet_chw, session
+from ._onnx import imagenet_chw, session
 
 
 class TextDetector:

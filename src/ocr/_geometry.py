@@ -46,6 +46,16 @@ def rotate90(img: np.ndarray, degrees: int) -> np.ndarray:
     return np.ascontiguousarray(np.rot90(img, k=-(degrees // 90) % 4))
 
 
+def rotate90_points(pts: np.ndarray, shape: tuple[int, ...], degrees: int) -> np.ndarray:
+    """Where points of an image of `shape` land after rotate90(image, degrees)."""
+    p = pts.reshape(-1, 2).astype(np.float32)
+    h, w = shape[:2]
+    for _ in range((degrees // 90) % 4):  # quarter turns clockwise
+        p = np.stack([h - p[:, 1], p[:, 0]], 1)
+        h, w = w, h
+    return p.reshape(pts.shape)
+
+
 def group_lines(boxes: np.ndarray, overlap: float = 0.5) -> list[list[int]]:
     """Group box indices into text lines (top-to-bottom), each line sorted left-to-right.
 

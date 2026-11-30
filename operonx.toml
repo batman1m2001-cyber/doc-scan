@@ -1,0 +1,13 @@
+# Points the CLIs at `APP` in app/main.py.
+
+[project]
+name = "doc-scan"
+src  = ["src", "."]     # import roots: the features and `app` import from here
+app  = "app.main:APP"
+parts = ["hello"]
+
+[resources]
+overlay = "resources.yaml"
+
+[tracing]   # "local": each run is recorded under .operonx/runs
+sinks = ["local"]

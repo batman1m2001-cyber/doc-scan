@@ -1,0 +1,2 @@
+# What this project reaches out to — models, stores, tracing — by key.
+# None yet: the OCR models are local ONNX files (models/, see src/_shared/config.py).
