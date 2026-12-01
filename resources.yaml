@@ -1,2 +1,35 @@
-# What this project reaches out to — models, stores, tracing — by key.
-# None yet: the OCR models are local ONNX files (models/, see src/_shared/config.py).
+# What this project reaches out to, by key. The OCR models are local ONNX files: category
+# `ocr:` (src/ocr/_resources.py), built on first use and cached. Relative paths are from the
+# project root; DOCSCAN_MODELS / DOCSCAN_THREADS (in .env) override the defaults.
+#   kind: detector | doc_orientation | textline_orientation | vietocr | uvdoc
+
+ocr:det:             # PP-OCRv6 tiny text detection, 1.7 MB
+  kind: detector
+  path: ${DOCSCAN_MODELS:data/models}/det_tiny.onnx
+  threads: ${DOCSCAN_THREADS:0}
+
+ocr:doc_ori:         # PP-LCNet_x1_0_doc_ori, page 0/90/180/270, 6.8 MB
+  kind: doc_orientation
+  path: ${DOCSCAN_MODELS:data/models}/doc_ori.onnx
+  threads: ${DOCSCAN_THREADS:0}
+
+ocr:textline_ori:    # PP-LCNet_x0_25_textline_ori, upside-down lines, 1.0 MB (textline_ori=true)
+  kind: textline_orientation
+  path: ${DOCSCAN_MODELS:data/models}/textline_ori.onnx
+  threads: ${DOCSCAN_THREADS:0}
+
+ocr:uvdoc:           # UVDoc page unwarping (grid head), 31.6 MB (unwarp=true)
+  kind: uvdoc
+  path: ${DOCSCAN_MODELS:data/models}/uvdoc.onnx
+  threads: ${DOCSCAN_THREADS:0}
+
+ocr:vietocr:         # VietOCR vgg_seq2seq, encoder 84 MB + decoder 5 MB
+  kind: vietocr
+  path: ${DOCSCAN_MODELS:data/models}/vietocr
+  threads: ${DOCSCAN_THREADS:0}
+
+ocr:vietocr_int8:    # same, static int8 (U8U8) encoder 24 MB: same accuracy, no faster without VNNI
+  kind: vietocr       # use with: operonx run ocr --set rec_model=ocr:vietocr_int8
+  path: ${DOCSCAN_MODELS:data/models}/vietocr
+  encoder: encoder.int8.onnx
+  threads: ${DOCSCAN_THREADS:0}

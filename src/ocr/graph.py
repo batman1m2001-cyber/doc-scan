@@ -9,12 +9,13 @@ from .ops import assemble_page, detect_text, fix_orientation, read_page, recogni
 
 
 @graph
-def ocr_page(id, path, page=0, dpi=200, doc_ori=True, unwarp=False, textline_ori=False):
+def ocr_page(id, path, page=0, dpi=200, doc_ori=True, unwarp=False, textline_ori=False,
+             det_model="ocr:det", rec_model="ocr:vietocr"):  # resources.yaml keys
     source = read_page(path=path, page=page, dpi=dpi)
     upright = fix_orientation(img=source["img"], enabled=doc_ori)
     flat = unwarp_page(img=upright["img"], enabled=unwarp)
-    found = detect_text(img=flat["img"])
-    read = recognise_text(img=flat["img"], boxes=found["boxes"], textline_ori=textline_ori)
+    found = detect_text(img=flat["img"], model_key=det_model)
+    read = recognise_text(img=flat["img"], boxes=found["boxes"], textline_ori=textline_ori, model_key=rec_model)
     result = assemble_page(
         id=id,
         path=path,

@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 from operonx import op
 
-from . import _models
 from ._geometry import crop_box, estimate_skew, group_lines, rotate90, rotate90_points, rotate_points
 from ._io import DOC_EXTS, count_pages, load_page
+from ._resources import model
 from ._unwarp import map_points
 
 _NO_MAPS = np.zeros((0, 0, 2), np.float32)
@@ -32,34 +32,35 @@ def read_page(path: str, page: int = 0, dpi: int = 200) -> dict:
 
 
 @op(bound="cpu")
-def fix_orientation(img, enabled: bool = True) -> dict:
+def fix_orientation(img, enabled: bool = True, model_key: str = "ocr:doc_ori") -> dict:
     """Undo a 90/180/270 page rotation."""
-    rotation = _models.doc_orientation()(img)[0] if enabled else 0
+    rotation = model(model_key)(img)[0] if enabled else 0
     return {"img": rotate90(img, -rotation) if rotation else img, "rotation": int(rotation)}
 
 
 @op(bound="cpu")
-def unwarp_page(img, enabled: bool = False) -> dict:
+def unwarp_page(img, enabled: bool = False, model_key: str = "ocr:uvdoc") -> dict:
     """Flatten a curled/photographed page (UVDoc). `maps` sends flat points back to the input."""
     if not enabled:
         return {"img": img, "maps": _NO_MAPS}
-    flat, maps = _models.unwarper()(img)
+    flat, maps = model(model_key)(img)
     return {"img": flat, "maps": maps}
 
 
 @op(bound="cpu")
-def detect_text(img) -> dict:
-    boxes, _ = _models.detector()(img)
+def detect_text(img, model_key: str = "ocr:det") -> dict:
+    boxes, _ = model(model_key)(img)
     return {"boxes": boxes, "skew": estimate_skew(boxes)}
 
 
 @op(bound="cpu")
-def recognise_text(img, boxes, textline_ori: bool = False) -> dict:
+def recognise_text(img, boxes, textline_ori: bool = False, model_key: str = "ocr:vietocr",
+                   textline_key: str = "ocr:textline_ori") -> dict:
     crops = [crop_box(img, b) for b in boxes]
     if textline_ori and crops:
-        flipped = _models.textline_orientation()(crops) > 0.9
+        flipped = model(textline_key)(crops) > 0.9
         crops = [np.ascontiguousarray(c[::-1, ::-1]) if f else c for c, f in zip(crops, flipped)]
-    res = _models.recognizer()(crops) if crops else []
+    res = model(model_key)(crops) if crops else []
     return {"texts": [t for t, _ in res], "scores": [float(s) for _, s in res]}
 
 

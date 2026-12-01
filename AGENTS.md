@@ -9,7 +9,10 @@ read_page -> fix_orientation -> unwarp_page -> detect_text -> recognise_text -> 
  (pdfium)    (PP-LCNet doc_ori)   (UVDoc)      (PP-OCRv6 det)  (VietOCR seq2seq)   (JSON answer)
 ```
 
-All models are ONNX on CPU (onnxruntime), in `data/models/` (git-ignored, rebuilt by `tools/`).
+All models are ONNX on CPU (onnxruntime), in `data/models/` (git-ignored, rebuilt by `tools/`), declared
+in `resources.yaml` under a project category `ocr:` (not `onnx:`: operonx already owns that one) (`src/ocr/_resources.py` registers it). Ops get a
+model by key (`model("ocr:det")`); a new model is a new `kind` there plus a key in `resources.yaml`.
+Tests and scripts call `operonx.bootstrap(resources=...)` first (`tests/conftest.py`).
 
 ## Hard rules for this project
 
@@ -28,8 +31,8 @@ All models are ONNX on CPU (onnxruntime), in `data/models/` (git-ignored, rebuil
 - Images travel between ops as numpy arrays (in memory; only the END op's JSON is recorded).
   An op input that an item leaves out arrives as `None` and binds the op's default, so ops
   repeat the graph's defaults.
-- `src/_shared/config.py` is the only file that reads the environment
-  (`DOCSCAN_INPUT`, `DOCSCAN_MODELS`, `DOCSCAN_THREADS`).
+- `src/_shared/config.py` is the only file that reads the environment (`DOCSCAN_INPUT`);
+  `DOCSCAN_MODELS` / `DOCSCAN_THREADS` are `${VAR:default}` in `resources.yaml`.
 - `app/ocr.py`: the `ocr` job (one item per page). `app/main.py`: `APP = Application(...)`.
 - `data/inbox/` documents to OCR (git-ignored), `data/models/` models; `out/` throwaway.
 - Tests: `tests/ocr/` (the flow test is skipped when the models are missing).

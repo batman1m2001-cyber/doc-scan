@@ -15,9 +15,10 @@ from ._onnx import session
 
 
 class VietOCRRecognizer:
-    def __init__(self, model_dir: Path | str, threads: int = 0, max_len: int = 128, max_width: int | None = None):
+    def __init__(self, model_dir: Path | str, threads: int = 0, max_len: int = 128, max_width: int | None = None,
+                 encoder: str = "encoder.onnx"):
         model_dir = Path(model_dir)
-        self.enc = session(model_dir / "encoder.onnx", threads)
+        self.enc = session(model_dir / encoder, threads)
         self.dec = session(model_dir / "decoder.onnx", threads)
         meta = json.loads((model_dir / "vocab.json").read_text(encoding="utf-8"))
         self.i2c = {i + 4: c for i, c in enumerate(meta["vocab"])}

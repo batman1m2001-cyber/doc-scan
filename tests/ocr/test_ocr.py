@@ -5,11 +5,11 @@ import numpy as np
 import pytest
 from operonx.app.jobs import Job
 
-from _shared.config import MODELS
+from _shared.config import ROOT
 from ocr import ocr_page, page_items
 from ocr._geometry import rotate90, rotate90_points
 
-needs_models = pytest.mark.skipif(not (MODELS / "vietocr" / "encoder.onnx").exists(), reason="models/ not built")
+needs_models = pytest.mark.skipif(not (ROOT / "data/models/vietocr/encoder.onnx").exists(), reason="models not built")
 
 
 @pytest.mark.parametrize("degrees", [0, 90, 180, 270])
@@ -36,3 +36,9 @@ def test_the_flow_reads_a_page(tmp_path):
     assert run.status == "ok"
     res = run.results["p"]
     assert "HELLO" in res["text"] and res["words"][0]["src_box"] == res["words"][0]["box"]
+
+
+@needs_models
+def test_every_model_in_resources_yaml_loads(resources):
+    for key in ("ocr:det", "ocr:doc_ori", "ocr:textline_ori", "ocr:uvdoc", "ocr:vietocr"):
+        assert resources.get(key) is resources.get(key)  # built once, cached

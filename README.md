@@ -15,7 +15,9 @@ read_page → fix_orientation (0/90/180/270) → unwarp_page (UVDoc, optional)
 uv sync
 ```
 
-Models are not in git. Put them in `data/models/` (or point `DOCSCAN_MODELS` elsewhere):
+Models are not in git. Put them in `data/models/` (or point `DOCSCAN_MODELS` elsewhere). Each one is a
+key in `resources.yaml` (`ocr:det`, `ocr:doc_ori`, `ocr:textline_ori`, `ocr:uvdoc`, `ocr:vietocr`,
+`ocr:vietocr_int8`): path, threads, and for VietOCR the encoder file.
 
 ```
 data/models/
@@ -24,6 +26,7 @@ data/models/
   textline_ori.onnx      PP-LCNet_x0_25_textline_ori  1.0 MB  (only with textline_ori=true)
   uvdoc.onnx             UVDoc (grid head)           31.6 MB  (only with unwarp=true)
   vietocr/encoder.onnx   VietOCR vgg_seq2seq         84   MB
+  vietocr/encoder.int8.onnx  static int8 (optional)  24   MB  (rec_model=ocr:vietocr_int8)
   vietocr/decoder.onnx                                5   MB
   vietocr/vocab.json
 ```
@@ -39,14 +42,18 @@ uv run operonx run ocr --resume                             # skip pages already
 
 One line per page in `out/ocr.jsonl`: `text`, `lines`, `words` (`box` on the processed page,
 `src_box` on the input page, `text`, `score`), `rotation`, `skew`, `unwarped`.
-Graph inputs: `dpi` (200), `doc_ori` (true), `unwarp` (false), `textline_ori` (false).
+Graph inputs: `dpi` (200), `doc_ori` (true), `unwarp` (false), `textline_ori` (false),
+`det_model` (`ocr:det`), `rec_model` (`ocr:vietocr`) — e.g. `--set rec_model='"ocr:vietocr_int8"'`.
 
 From Python:
 
 ```python
 import asyncio
+import operonx
 from operonx import Operon
 from ocr import ocr_page   # with src/ on the path
+
+operonx.bootstrap(resources="resources.yaml")   # the ocr: models
 
 out = asyncio.run(Operon(ocr_page, params={"id": None, "path": None}).run(inputs={"id": "a", "path": "scan.pdf"}))
 print(out["text"])
