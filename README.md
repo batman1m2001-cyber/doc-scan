@@ -12,10 +12,15 @@ read_page → fix_orientation (0/90/180/270) → unwarp_page (UVDoc, optional)
 ## Setup
 
 ```bash
-uv sync
+uv sync                                   # behind a mirror: UV_INDEX_URL=https://... uv sync
+uv run python scripts/fetch_models.py     # models from the GitHub release (142 MB, SHA256-checked)
 ```
 
-Models are not in git. Put them in `data/models/` (or point `DOCSCAN_MODELS` elsewhere). Each one is a
+Without direct downloads: get `doc-scan-models-v1.zip` from the
+[models-v1 release](https://github.com/batman1m2001-cyber/doc-scan/releases/tag/models-v1) in a
+browser, then `uv run python scripts/fetch_models.py --zip doc-scan-models-v1.zip`.
+
+Models are not in git; they live in `data/models/` (or point `DOCSCAN_MODELS` elsewhere). Each one is a
 key in `resources.yaml` (`ocr:det`, `ocr:doc_ori`, `ocr:textline_ori`, `ocr:uvdoc`, `ocr:vietocr`,
 `ocr:vietocr_int8`): path, threads, and for VietOCR the encoder file.
 

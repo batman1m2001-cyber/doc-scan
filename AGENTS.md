@@ -9,7 +9,8 @@ read_page -> fix_orientation -> unwarp_page -> detect_text -> recognise_text -> 
  (pdfium)    (PP-LCNet doc_ori)   (UVDoc)      (PP-OCRv6 det)  (VietOCR seq2seq)   (JSON answer)
 ```
 
-All models are ONNX on CPU (onnxruntime), in `data/models/` (git-ignored, rebuilt by `tools/`), declared
+All models are ONNX on CPU (onnxruntime), in `data/models/` (git-ignored; installed by
+`scripts/fetch_models.py` from the GitHub release `models-v1`, or rebuilt by `tools/`), declared
 in `resources.yaml` under a project category `ocr:` (not `onnx:`: operonx already owns that one) (`src/ocr/_resources.py` registers it). Ops get a
 model by key (`model("ocr:det")`); a new model is a new `kind` there plus a key in `resources.yaml`.
 Tests and scripts call `operonx.bootstrap(resources=...)` first (`tests/conftest.py`).
@@ -35,6 +36,8 @@ Tests and scripts call `operonx.bootstrap(resources=...)` first (`tests/conftest
   `DOCSCAN_MODELS` / `DOCSCAN_THREADS` are `${VAR:default}` in `resources.yaml`.
 - `app/ocr.py`: the `ocr` job (one item per page). `app/main.py`: `APP = Application(...)`.
 - `data/inbox/` documents to OCR (git-ignored), `data/models/` models; `out/` throwaway.
+- `scripts/fetch_models.py`: stdlib-only model installer (SHA256 pinned). A new model bundle is a new
+  release (`models-vN`) plus a new `URL`/`SHA256` there.
 - Tests: `tests/ocr/` (the flow test is skipped when the models are missing).
 
 ## How to work here
@@ -60,6 +63,8 @@ uv run operonx run NAME        # run one job
 <!-- /operonx:commands -->
 
 ```bash
+uv sync                                                  # behind a mirror: UV_INDEX_URL=... uv sync
+uv run python scripts/fetch_models.py                    # models -> data/models (or --zip FILE, offline)
 uv run operonx run ocr                                   # every page under data/inbox -> out/ocr.jsonl
 DOCSCAN_INPUT=scan.pdf uv run operonx run ocr --set unwarp=true   # one file, photos/curled pages
 ```
