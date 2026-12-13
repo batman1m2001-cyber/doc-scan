@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no PDF/image found in {args.input}", file=sys.stderr)
         return 1
     if not (args.models / "vietocr_encoder.npz").exists():
-        print(f"models missing in {args.models}: run  python scripts/fetch_models.py", file=sys.stderr)
+        print(f"models missing in {args.models}: unzip the doc-scan-slim release zip", file=sys.stderr)
         return 1
     out = args.out or ROOT / "out" / f"{args.input.resolve().name}.txt"
     ocr = OCR(args.models)

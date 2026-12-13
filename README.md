@@ -14,23 +14,16 @@ read page (PDF/image) → fix rotation (0/90/180/270) → flatten page (UVDoc, o
 
 ## Setup (once)
 
-1. Download the code from <https://github.com/batman1m2001-cyber/doc-scan/archive/refs/heads/slim.zip>
-   (this is the `slim` branch) and unzip it, for example to `C:\doc-scan`.
-2. Download the models: `doc-scan-models-v2.zip` (122 MB) from the
-   [models-v2 release](https://github.com/batman1m2001-cyber/doc-scan/releases/tag/models-v2).
-3. Open **Anaconda Prompt**, then:
+1. Download `doc-scan-slim-v1.zip` (about 125 MB: the code and the models) from the
+   [slim-v1 release](https://github.com/batman1m2001-cyber/doc-scan/releases/tag/slim-v1).
+2. Unzip it, for example to `C:\doc-scan`.
 
-```bat
-cd C:\doc-scan
-python scripts\fetch_models.py --zip %USERPROFILE%\Downloads\doc-scan-models-v2.zip
-```
-
-The installer checks the zip's SHA256 and unpacks it into `data\models\`. Without `--zip`, it
-downloads the zip itself.
+That's all: open **Anaconda Prompt** (or Jupyter) and use it.
 
 ## Use
 
 ```bat
+cd C:\doc-scan
 python ocr.py scan.pdf                    :: text -> out\scan.pdf.txt
 python ocr.py scan.pdf -o scan.txt        :: text to a file of your choice
 python ocr.py C:\scans                    :: every PDF/image in a folder (and its subfolders)
@@ -83,7 +76,7 @@ docscan/
   pdf.py            reads scanned PDF pages (no PDF library)
   imgproc.py        the OpenCV routines the pipeline needs, in numpy/scipy
   det.py cls.py rec.py unwarp.py geometry.py io.py
-scripts/fetch_models.py   model installer (standard library only)
+data/models/        the models (in the release zip, not in git)
 tests/              python -m pytest
 ```
 

@@ -10,8 +10,8 @@ io/pdf -> cls (doc_ori) -> unwarp (UVDoc, optional) -> det (PP-OCRv6) -> rec (Vi
 
 The networks run on `docscan/nn.py`, a numpy ONNX interpreter covering only the operators these
 models use. Models are `<name>.json` (graph) + `<name>.npz` (weights) in `data/models/` (git-ignored),
-installed by `scripts/fetch_models.py` from the GitHub release `models-v2`, converted from ONNX by
-`tools/onnx2np.py` (`--check` compares against onnxruntime).
+converted from ONNX by `tools/onnx2np.py` (`--check` compares against onnxruntime). Users get code
+and models together as one zip from a GitHub release (`slim-vN`): unzip and run, nothing else.
 
 ## Hard rules for this branch
 
@@ -23,7 +23,8 @@ installed by `scripts/fetch_models.py` from the GitHub release `models-v2`, conv
   (`tools/`, git-ignored) run on the dev machine in throwaway envs.
 - Measure every accuracy change on the benchmark (`tools/bench/`, synthetic pages with exact
   ground truth); `main` (onnxruntime + OpenCV) is the reference.
-- A new model bundle is a new release (`models-vN`) plus a new `URL`/`SHA256` in `scripts/fetch_models.py`.
+- A new version for users is a new release `slim-vN`: `git archive` of the branch (prefix `doc-scan/`)
+  plus `data/models/*.json|*.npz` and `vietocr_vocab.json`, tested by unzipping into an empty folder.
 
 ## Layout
 
@@ -42,5 +43,4 @@ installed by `scripts/fetch_models.py` from the GitHub release `models-v2`, conv
 ```bash
 python ocr.py data/inbox/scan.pdf            # -> out/scan.pdf.txt
 python -m pytest                             # tests (the flow test needs the models)
-python scripts/fetch_models.py [--zip FILE]  # models -> data/models
 ```

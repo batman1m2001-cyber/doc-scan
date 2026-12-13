@@ -1,7 +1,7 @@
 """OCR scanned Vietnamese documents:  python ocr.py scan.pdf   (python ocr.py --help for options).
 
 Needs only numpy, scipy and Pillow (all in Anaconda) and the models in data/models
-(python scripts/fetch_models.py). Runs from any folder: nothing to install.
+(shipped in the release zip). Runs from any folder: nothing to install.
 """
 
 import sys
