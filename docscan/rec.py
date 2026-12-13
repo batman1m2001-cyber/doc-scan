@@ -1,4 +1,4 @@
-"""Text-line recognition: VietOCR vgg_seq2seq exported to encoder.onnx + decoder.onnx (greedy loop here)."""
+"""Text-line recognition: VietOCR vgg_seq2seq as an encoder + decoder network (greedy loop here)."""
 
 from __future__ import annotations
 
@@ -8,19 +8,19 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
-import cv2
 import numpy as np
+from PIL import Image
 
-from ._onnx import session
+from .imgproc import gray, otsu_ink
+from .nn import Net
 
 
 class VietOCRRecognizer:
-    def __init__(self, model_dir: Path | str, threads: int = 0, max_len: int = 128, max_width: int | None = None,
-                 encoder: str = "encoder.onnx"):
+    def __init__(self, model_dir: Path | str, max_len: int = 128, max_width: int | None = None):
         model_dir = Path(model_dir)
-        self.enc = session(model_dir / encoder, threads)
-        self.dec = session(model_dir / "decoder.onnx", threads)
-        meta = json.loads((model_dir / "vocab.json").read_text(encoding="utf-8"))
+        self.enc = Net(model_dir / "vietocr_encoder")
+        self.dec = Net(model_dir / "vietocr_decoder")
+        meta = json.loads((model_dir / "vietocr_vocab.json").read_text(encoding="utf-8"))
         self.i2c = {i + 4: c for i, c in enumerate(meta["vocab"])}
         self.sos, self.eos = meta["sos"], meta["eos"]
         self.height = meta["image_height"]
@@ -32,8 +32,8 @@ class VietOCRRecognizer:
         h, w = img_bgr.shape[:2]
         nw = math.ceil(int(self.height * w / h) / 10) * 10  # same rounding as vietocr.tool.translate.resize
         nw = min(max(nw, self.min_w), self.max_w)
-        rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-        x = cv2.resize(rgb, (nw, self.height), interpolation=cv2.INTER_LANCZOS4)
+        rgb = Image.fromarray(np.ascontiguousarray(img_bgr[..., ::-1]))
+        x = np.asarray(rgb.resize((nw, self.height), Image.LANCZOS))  # as vietocr.tool.translate.resize
         return x.transpose(2, 0, 1).astype(np.float32) / 255.0
 
     def __call__(
@@ -82,14 +82,14 @@ class VietOCRRecognizer:
         return results
 
     def _greedy(self, x: np.ndarray) -> list[tuple[str, float]]:
-        enc_out, hidden = self.enc.run(None, {"image": x})
+        enc_out, hidden = self.enc(image=x)
         n = x.shape[0]
         token = np.full(n, self.sos, np.int64)
         done = np.zeros(n, bool)
         ids = [[] for _ in range(n)]
         probs = [[] for _ in range(n)]
         for _ in range(self.max_len):
-            prob, hidden = self.dec.run(None, {"token": token, "hidden": hidden, "enc_out": enc_out})
+            prob, hidden = self.dec(token=token, hidden=hidden, enc_out=enc_out)
             token = prob.argmax(1)
             p = prob[np.arange(n), token]
             for b in np.flatnonzero(~done):
@@ -108,7 +108,9 @@ class VietOCRRecognizer:
         return out
 
 
-def split_long_line(img: np.ndarray, max_ratio: float, target_ratio: float = 0.85) -> tuple[list[np.ndarray], list[str]]:
+def split_long_line(
+    img: np.ndarray, max_ratio: float, target_ratio: float = 0.85
+) -> tuple[list[np.ndarray], list[str]]:
     """Cut a line crop whose width/height exceeds `max_ratio` at whitespace between words.
 
     Returns (pieces, separators) where separators[i] joins piece i and i+1 (" " at a word gap,
@@ -116,8 +118,7 @@ def split_long_line(img: np.ndarray, max_ratio: float, target_ratio: float = 0.8
     h, w = img.shape[:2]
     if w / h <= max_ratio:
         return [img], []
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
-    _, ink = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    ink = otsu_ink(gray(img))
     col = ink[int(h * 0.15) : int(h * 0.85)].sum(0)  # ignore ascender/descender rows
     empty = col <= max(1, 0.02 * h)
     max_w = int(max_ratio * target_ratio * h)

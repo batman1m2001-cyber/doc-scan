@@ -1,7 +1,7 @@
-"""Download the ONNX models into data/models/ (standard library only).
+"""Download the models into data/models/ (standard library only).
 
-    uv run python scripts/fetch_models.py                    # from the GitHub release
-    uv run python scripts/fetch_models.py --zip models.zip   # a zip you downloaded yourself
+    python scripts/fetch_models.py                                  # from the GitHub release
+    python scripts/fetch_models.py --zip doc-scan-models-v2.zip     # a zip you downloaded yourself
 
 The zip's SHA256 is pinned below, so a corrupted or altered file is refused.
 A proxy is taken from HTTPS_PROXY as usual.
@@ -18,8 +18,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-URL = "https://github.com/batman1m2001-cyber/doc-scan/releases/download/models-v1/doc-scan-models-v1.zip"
-SHA256 = "65a091ff525f0026f3e11f6845d4f4ddda5f3ac2e9d1072fe5637f62660cc9eb"
+URL = "https://github.com/batman1m2001-cyber/doc-scan/releases/download/models-v2/doc-scan-models-v2.zip"
+SHA256 = "1c750add332a3db547db7d0199ac0fdfcf04691e9d642d8c669d41a362bb42ba"
 DEST = Path(__file__).resolve().parents[1] / "data" / "models"
 
 

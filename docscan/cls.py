@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import cv2
 import numpy as np
 
-from ._onnx import imagenet_chw, session
+from .det import imagenet_chw
+from .imgproc import resize_linear
+from .nn import Net
 
 
 class DocOrientation:
@@ -15,17 +16,17 @@ class DocOrientation:
 
     LABELS = (0, 90, 180, 270)
 
-    def __init__(self, model: Path | str, threads: int = 0):
-        self.sess = session(model, threads)
+    def __init__(self, model: Path | str):
+        self.net = Net(model)
 
     def __call__(self, img: np.ndarray) -> tuple[int, float]:
         h, w = img.shape[:2]
         s = 256 / min(h, w)
-        r = cv2.resize(img, (max(224, round(w * s)), max(224, round(h * s))))
+        r = resize_linear(img, (max(224, round(w * s)), max(224, round(h * s))))
         h, w = r.shape[:2]
         y, x = (h - 224) // 2, (w - 224) // 2
         crop = r[y : y + 224, x : x + 224]
-        prob = self.sess.run(None, {"x": imagenet_chw(crop)[None]})[0][0]
+        prob = self.net(x=imagenet_chw(crop)[None])[0][0]
         k = int(prob.argmax())
         return self.LABELS[k], float(prob[k])
 
@@ -33,13 +34,13 @@ class DocOrientation:
 class TextlineOrientation:
     """Flags upside-down line crops (0 or 180)."""
 
-    def __init__(self, model: Path | str, threads: int = 0, batch: int = 32):
-        self.sess, self.batch = session(model, threads), batch
+    def __init__(self, model: Path | str, batch: int = 32):
+        self.net, self.batch = Net(model), batch
 
     def __call__(self, crops: list[np.ndarray]) -> np.ndarray:
         """Return probability that each crop is rotated 180 degrees."""
         out = np.zeros(len(crops), np.float32)
         for s in range(0, len(crops), self.batch):
-            x = np.stack([imagenet_chw(cv2.resize(c, (160, 80))) for c in crops[s : s + self.batch]])
-            out[s : s + len(x)] = self.sess.run(None, {"x": x})[0][:, 1]
+            x = np.stack([imagenet_chw(resize_linear(c, (160, 80))) for c in crops[s : s + self.batch]])
+            out[s : s + len(x)] = self.net(x=x)[0][:, 1]
         return out

@@ -1,71 +1,109 @@
 # doc-scan
 
-CPU OCR for scanned and photographed Vietnamese documents (PDF / images). Pure ONNX Runtime — no
-paddlepaddle, no torch — wired as an [operonx](https://github.com/batman1m2001-cyber/Operonx) graph.
+CPU OCR for scanned and photographed Vietnamese documents (PDF / images).
+
+It needs only **Python 3.11+ with numpy, scipy and Pillow**, which Anaconda already includes.
+There is nothing to install: no pip, no uv, no onnxruntime, no OpenCV, no DLLs. The neural networks
+run on a small numpy interpreter (`docscan/nn.py`), so it is slower than a native runtime
+(about 30 s per page) but produces the same results.
 
 ```
-read_page → fix_orientation (0/90/180/270) → unwarp_page (UVDoc, optional)
-          → detect_text (PP-OCRv6) → recognise_text (VietOCR; long lines split at word gaps)
-          → assemble_page (words with box + src_box, lines, text)
+read page (PDF/image) → fix rotation (0/90/180/270) → flatten page (UVDoc, optional)
+  → find text lines (PP-OCRv6) → read them (VietOCR) → text + words with boxes
 ```
 
-## Setup
+## Setup (once)
 
-```bash
-uv sync                                   # behind a mirror: UV_INDEX_URL=https://... uv sync
-uv run python scripts/fetch_models.py     # models from the GitHub release (142 MB, SHA256-checked)
+1. Download the code from <https://github.com/batman1m2001-cyber/doc-scan/archive/refs/heads/slim.zip>
+   (this is the `slim` branch) and unzip it, for example to `C:\doc-scan`.
+2. Download the models: `doc-scan-models-v2.zip` (122 MB) from the
+   [models-v2 release](https://github.com/batman1m2001-cyber/doc-scan/releases/tag/models-v2).
+3. Open **Anaconda Prompt**, then:
+
+```bat
+cd C:\doc-scan
+python scripts\fetch_models.py --zip %USERPROFILE%\Downloads\doc-scan-models-v2.zip
 ```
 
-Without direct downloads: get `doc-scan-models-v1.zip` from the
-[models-v1 release](https://github.com/batman1m2001-cyber/doc-scan/releases/tag/models-v1) in a
-browser, then `uv run python scripts/fetch_models.py --zip doc-scan-models-v1.zip`.
+The installer checks the zip's SHA256 and unpacks it into `data\models\`. Without `--zip`, it
+downloads the zip itself.
 
-Models are not in git; they live in `data/models/` (or point `DOCSCAN_MODELS` elsewhere). Each one is a
-key in `resources.yaml` (`ocr:det`, `ocr:doc_ori`, `ocr:textline_ori`, `ocr:uvdoc`, `ocr:vietocr`,
-`ocr:vietocr_int8`): path, threads, and for VietOCR the encoder file.
+## Use
 
-```
-data/models/
-  det_tiny.onnx          PP-OCRv6 tiny det            1.7 MB
-  doc_ori.onnx           PP-LCNet_x1_0_doc_ori        6.8 MB
-  textline_ori.onnx      PP-LCNet_x0_25_textline_ori  1.0 MB  (only with textline_ori=true)
-  uvdoc.onnx             UVDoc (grid head)           31.6 MB  (only with unwarp=true)
-  vietocr/encoder.onnx   VietOCR vgg_seq2seq         84   MB
-  vietocr/encoder.int8.onnx  static int8 (optional)  24   MB  (rec_model=ocr:vietocr_int8)
-  vietocr/decoder.onnx                                5   MB
-  vietocr/vocab.json
+```bat
+python ocr.py scan.pdf                    :: text -> out\scan.pdf.txt
+python ocr.py scan.pdf -o scan.txt        :: text to a file of your choice
+python ocr.py C:\scans                    :: every PDF/image in a folder (and its subfolders)
+python ocr.py photo.jpg --unwarp          :: photographed or curled page: flatten it first
+python ocr.py scan.pdf -o scan.jsonl      :: JSON per page: lines, words, boxes, scores
+python ocr.py --help                      :: all options
 ```
 
-## Run
-
-```bash
-uv run operonx run ocr                                      # every page under data/inbox/
-DOCSCAN_INPUT=scan.pdf uv run operonx run ocr               # one file (or a folder)
-uv run operonx run ocr --set unwarp=true --set dpi=300      # flatten photographed/curled pages
-uv run operonx run ocr --resume                             # skip pages already done
-```
-
-One line per page in `out/ocr.jsonl`: `text`, `lines`, `words` (`box` on the processed page,
-`src_box` on the input page, `text`, `score`), `rotation`, `skew`, `unwarped`.
-Graph inputs: `dpi` (200), `doc_ori` (true), `unwarp` (false), `textline_ori` (false),
-`det_model` (`ocr:det`), `rec_model` (`ocr:vietocr`) — e.g. `--set rec_model='"ocr:vietocr_int8"'`.
+In a text output, pages are separated by a form feed character. `ocr.py` works from any folder,
+e.g. `python C:\doc-scan\ocr.py scan.pdf`. In Jupyter, use `!python C:\doc-scan\ocr.py scan.pdf`.
 
 From Python:
 
 ```python
-import asyncio
-import operonx
-from operonx import Operon
-from ocr import ocr_page   # with src/ on the path
+import sys; sys.path.insert(0, r"C:\doc-scan")
+from docscan import ocr_document
 
-operonx.bootstrap(resources="resources.yaml")   # the ocr: models
-
-out = asyncio.run(Operon(ocr_page, params={"id": None, "path": None}).run(inputs={"id": "a", "path": "scan.pdf"}))
-print(out["text"])
+for page in ocr_document("scan.pdf"):
+    print(page["text"])
 ```
+
+Each page answer has these fields:
+
+| Field | Meaning |
+|---|---|
+| `id`, `path`, `page` | which file and page the answer is for |
+| `text`, `lines` | the page's text, and the same text as a list of lines |
+| `words` | each word with `box` (on the processed page), `src_box` (on the input page), `text`, `score` |
+| `rotation` | the detected page rotation |
+| `skew` | the detected skew |
+| `unwarped` | whether the page was flattened |
+
+## What it reads
+
+- **Images:** PNG, JPEG, BMP, TIFF (multi-page), WebP. The camera's EXIF rotation is applied.
+- **PDF:** scanned PDFs, meaning pages that are images. Supported image encodings are JPEG,
+  JPEG 2000, CCITT fax, Flate and indexed colours.
+- **Not supported:**
+  - PDFs made of text and vector graphics with no image: such a page is reported and skipped.
+  - Encrypted PDFs.
+  - JBIG2-compressed images.
+
+## Layout
+
+```
+ocr.py              the command line (python ocr.py ...)
+docscan/
+  pipeline.py       one page: orientation → unwarp → detect → recognise → answer
+  nn.py             numpy interpreter for the networks (json graph + npz weights)
+  pdf.py            reads scanned PDF pages (no PDF library)
+  imgproc.py        the OpenCV routines the pipeline needs, in numpy/scipy
+  det.py cls.py rec.py unwarp.py geometry.py io.py
+scripts/fetch_models.py   model installer (standard library only)
+tests/              python -m pytest
+```
+
+These are the models in `data/models/` (set `DOCSCAN_MODELS` to keep them elsewhere):
+
+| Name | Model | Size |
+|---|---|---|
+| `det` | PP-OCRv6 tiny text detection | 1.8 MB |
+| `doc_ori` | PP-LCNet page orientation | 6.8 MB |
+| `textline_ori` | PP-LCNet text-line orientation (`--textline-ori`) | 1.0 MB |
+| `uvdoc` | UVDoc page unwarping (`--unwarp`) | 31.7 MB |
+| `vietocr_encoder` + `vietocr_decoder` + `vietocr_vocab.json` | VietOCR vgg_seq2seq | 89 MB |
+
+Each model is a `.json` file (graph) plus a `.npz` file (weights).
+They were converted from the ONNX models with `tools/onnx2np.py`, which is not part of the runtime.
 
 ## Notes
 
-- ~5–7 s/page at 200 dpi on a 6-core i7 (detection ~1.3 s, VietOCR ~4–5.5 s, UVDoc ~0.7 s).
-- VietOCR was trained on lines ≤ 512 px wide at 32 px height; longer lines are split at word gaps.
-- `AGENTS.md` is the guide for coding assistants; `uv run operonx check` verifies the project.
+- VietOCR was trained on lines up to 512 px wide at 32 px height. Longer lines are split at
+  word gaps.
+- Accuracy compared with the ONNX Runtime + OpenCV version (`main` branch), on the first 24 pages
+  of the synthetic benchmark: CER 7.0% here vs 8.8% on `main`. No page was worse by more than
+  0.5 points.

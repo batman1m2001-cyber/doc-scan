@@ -1,87 +1,46 @@
-# AGENTS.md — doc-scan
+# AGENTS.md — doc-scan (slim)
 
-CPU OCR for scanned/photographed Vietnamese documents, built on **operonx**: the logic is
-Python functions (ops), wired into a graph, run by a job. `app/main.py` is the map of the
-product: read it first.
+CPU OCR for scanned/photographed Vietnamese documents that runs on a locked-down machine:
+Anaconda (Python 3.11, numpy 1.26, scipy 1.11, Pillow 10.2), **nothing installable**, no
+native code beyond what Anaconda ships. `docscan/pipeline.py` is the map of the product: read it first.
 
 ```
-read_page -> fix_orientation -> unwarp_page -> detect_text -> recognise_text -> assemble_page
- (pdfium)    (PP-LCNet doc_ori)   (UVDoc)      (PP-OCRv6 det)  (VietOCR seq2seq)   (JSON answer)
+io/pdf -> cls (doc_ori) -> unwarp (UVDoc, optional) -> det (PP-OCRv6) -> rec (VietOCR) -> answer
 ```
 
-All models are ONNX on CPU (onnxruntime), in `data/models/` (git-ignored; installed by
-`scripts/fetch_models.py` from the GitHub release `models-v1`, or rebuilt by `tools/`), declared
-in `resources.yaml` under a project category `ocr:` (not `onnx:`: operonx already owns that one) (`src/ocr/_resources.py` registers it). Ops get a
-model by key (`model("ocr:det")`); a new model is a new `kind` there plus a key in `resources.yaml`.
-Tests and scripts call `operonx.bootstrap(resources=...)` first (`tests/conftest.py`).
+The networks run on `docscan/nn.py`, a numpy ONNX interpreter covering only the operators these
+models use. Models are `<name>.json` (graph) + `<name>.npz` (weights) in `data/models/` (git-ignored),
+installed by `scripts/fetch_models.py` from the GitHub release `models-v2`, converted from ONNX by
+`tools/onnx2np.py` (`--check` compares against onnxruntime).
 
-## Hard rules for this project
+## Hard rules for this branch
 
-- **Never install paddlepaddle / paddleocr / paddlex, never torch in the project env.** Paddle
-  models are converted by `tools/paddle2onnx_lite.py`; torch (CPU) only in throwaway
-  `uv run --no-project --with ...` envs under `tools/`.
-- `tools/` (conversion, export, benchmark) is git-ignored and not part of the runtime.
-- Measure every accuracy change on the benchmark: `tools/bench/evaluate.py --name X`
-  (synthetic banking pages with exact ground truth; see `tools/README.md`).
+- **Runtime imports: Python stdlib, numpy, scipy, Pillow. Nothing else**: no onnxruntime, opencv,
+  pyclipper, pypdfium2, operonx, tqdm, uv. Code must run on numpy 1.26 / scipy 1.11 / Pillow 10.2 /
+  Python 3.11 (test in a venv with exactly those).
+- The user runs `python ocr.py ...` with no install step; keep it that way.
+- Never install paddlepaddle / paddleocr / paddlex or torch in the runtime. Conversion tools
+  (`tools/`, git-ignored) run on the dev machine in throwaway envs.
+- Measure every accuracy change on the benchmark (`tools/bench/`, synthetic pages with exact
+  ground truth); `main` (onnxruntime + OpenCV) is the reference.
+- A new model bundle is a new release (`models-vN`) plus a new `URL`/`SHA256` in `scripts/fetch_models.py`.
 
 ## Layout
 
-- `src/ocr/`: the OCR feature. `graph.py` wiring only (no logic, no I/O, no Python `if`);
-  `ops.py` the steps; `_*.py` private helpers (models and their pre/post-processing).
-  `__init__.py` re-exports `ocr_page` and `page_items`.
-- Images travel between ops as numpy arrays (in memory; only the END op's JSON is recorded).
-  An op input that an item leaves out arrives as `None` and binds the op's default, so ops
-  repeat the graph's defaults.
-- `src/_shared/config.py` is the only file that reads the environment (`DOCSCAN_INPUT`);
-  `DOCSCAN_MODELS` / `DOCSCAN_THREADS` are `${VAR:default}` in `resources.yaml`.
-- `app/ocr.py`: the `ocr` job (one item per page). `app/main.py`: `APP = Application(...)`.
-- `data/inbox/` documents to OCR (git-ignored), `data/models/` models; `out/` throwaway.
-- `scripts/fetch_models.py`: stdlib-only model installer (SHA256 pinned). A new model bundle is a new
-  release (`models-vN`) plus a new `URL`/`SHA256` there.
-- Tests: `tests/ocr/` (the flow test is skipped when the models are missing).
-
-## How to work here
-
-Search the operonx guide, then read only that section:
-`grep -n "WORD" .operonx/guide/*/*.md` (index: `.operonx/guide/README.md`; read
-`core/04-gotchas.md` once). Never write an operonx API from memory. Verify with
-`uv run operonx check`.
+- `ocr.py`: the CLI launcher (adds the repo to `sys.path`, calls `docscan.__main__.main`).
+- `docscan/pipeline.py`: `OCR` (models loaded on first use), `OCR.page`, `ocr_document`, `list_documents`.
+- `docscan/nn.py`: the interpreter. `docscan/imgproc.py`: cv2 equivalents (resize, Otsu,
+  perspective crop, remap). `docscan/pdf.py`: scanned-PDF page reader (images placed by the
+  content stream; no text/vector rendering).
+- `docscan/det.py`, `cls.py`, `rec.py`, `unwarp.py`, `geometry.py`, `io.py`: the steps, ported
+  from `main`'s `src/ocr/` with the same parameters.
+- `DOCSCAN_MODELS` (env) is the only setting read from the environment.
+- Images are BGR uint8 numpy arrays between steps.
 
 ## Commands
 
-<!-- operonx:commands -->
 ```bash
-uv run operonx add WHAT NAME   # route, job, llm, page: wired code + what to fill in
-uv run operonx check           # lint, tests, graphs, routes: one verdict (--call, --no-tests)
-uv run pytest                  # the tests: keep them green
-uv run operonx lint            # the rules below, checked (operonx lint --rules)
-uv run operonx serve --list    # every service, and where it listens
-uv run operonx run --list      # every job
-uv run operonx serve           # serve every service (and run scheduled jobs on their clocks)
-uv run operonx run NAME        # run one job
+python ocr.py data/inbox/scan.pdf            # -> out/scan.pdf.txt
+python -m pytest                             # tests (the flow test needs the models)
+python scripts/fetch_models.py [--zip FILE]  # models -> data/models
 ```
-<!-- /operonx:commands -->
-
-```bash
-uv sync                                                  # behind a mirror: UV_INDEX_URL=... uv sync
-uv run python scripts/fetch_models.py                    # models -> data/models (or --zip FILE, offline)
-uv run operonx run ocr                                   # every page under data/inbox -> out/ocr.jsonl
-DOCSCAN_INPUT=scan.pdf uv run operonx run ocr --set unwarp=true   # one file, photos/curled pages
-```
-
-## Rules
-
-- Every `@graph` at module level; a setting is a graph input.
-- Never `print()`: `from operonx.core.loggings import LOGGER`.
-- Names come from variables; one op per line.
-- Imports go one way: `app/` → `src/ocr` → `src/_shared/`; `src/` never imports `app/`.
-
-## operonx guides
-
-<!-- operonx:guide -->
-Installed: operonx 1.52.0. `.operonx/guide/README.md` indexes every page of every
-installed operonx package, each tested against that version; search them with
-`grep -n "WORD" .operonx/guide/*/*.md`.
-Upgrade: `uv lock --upgrade-package operonx && uv sync`, then `uv run operonx guide`
-(after `uv add operonx-agents` or `operonx-kb`, just `uv run operonx guide`).
-<!-- /operonx:guide -->

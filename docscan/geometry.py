@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import cv2
 import numpy as np
+
+from .imgproc import homography, warp_perspective_cubic
 
 
 def crop_box(img: np.ndarray, box: np.ndarray) -> np.ndarray:
@@ -13,8 +14,7 @@ def crop_box(img: np.ndarray, box: np.ndarray) -> np.ndarray:
     h = int(max(np.linalg.norm(pts[0] - pts[3]), np.linalg.norm(pts[1] - pts[2])))
     w, h = max(w, 1), max(h, 1)
     dst = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
-    m = cv2.getPerspectiveTransform(pts, dst)
-    out = cv2.warpPerspective(img, m, (w, h), borderMode=cv2.BORDER_REPLICATE, flags=cv2.INTER_CUBIC)
+    out = warp_perspective_cubic(img, homography(pts, dst), (w, h))
     if h / w >= 1.5:  # vertical text box -> lay it down
         out = np.rot90(out)
     return np.ascontiguousarray(out)
@@ -36,7 +36,9 @@ def rotate_points(boxes: np.ndarray, shape: tuple[int, ...], angle: float) -> np
     """Rotate box points by `angle` degrees counter-clockwise around the image centre
     (i.e. the same transform cv2.getRotationMatrix2D(center, angle) applies to the image)."""
     h, w = shape[:2]
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    a, b = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+    cx, cy = w / 2, h / 2
+    m = np.array([[a, b, (1 - a) * cx - b * cy], [-b, a, b * cx + (1 - a) * cy]])
     pts = boxes.reshape(-1, 2)
     return (pts @ m[:, :2].T + m[:, 2]).reshape(boxes.shape).astype(np.float32)
 
