@@ -18,7 +18,7 @@ read page (PDF/image) → fix rotation (0/90/180/270) → flatten page (UVDoc, o
    [slim-v1 release](https://github.com/batman1m2001-cyber/doc-scan/releases/tag/slim-v1).
 2. Unzip it, for example to `C:\doc-scan`.
 
-That's all: open **Anaconda Prompt** (or Jupyter) and use it.
+That's all: open **Anaconda Prompt** (or Jupyter) and use it. Hướng dẫn tiếng Việt: [HUONG_DAN.md](HUONG_DAN.md).
 
 ## Use
 

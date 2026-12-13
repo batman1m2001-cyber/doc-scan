@@ -46,22 +46,59 @@ def main(argv: list[str] | None = None) -> int:
     with out.open("w", encoding="utf-8") as f:
         first = True
         for path, name in docs:
-            t = time.perf_counter()
+            bar = ProgressBar(name)
             try:
-                for page in ocr_document(path, ocr, args.dpi, name, **options):
+                for page in ocr_document(path, ocr, args.dpi, name, progress=bar.update, **options):
                     if as_json:
                         f.write(json.dumps(page, ensure_ascii=False) + "\n")
                     else:
                         f.write(("" if first else "\f\n") + page["text"] + "\n")
                     f.flush()
                     first = False
-                    print(f"{page['id']}: {len(page['lines'])} lines, {time.perf_counter() - t:.0f}s", file=sys.stderr)
-                    t = time.perf_counter()
+                    bar.finish(f"{len(page['lines'])} lines")
             except ValueError as e:  # unreadable/unsupported file: say so and go on
                 failed += 1
+                bar.clear()
                 print(f"{name}: SKIPPED: {e}", file=sys.stderr)
     print(f"done -> {out}", file=sys.stderr)
     return 1 if failed == len(docs) else 0
+
+
+class ProgressBar:
+    """One line per page, redrawn in place:  scan.pdf  page 1/3 [#######.............]  35%  12s  reading ..."""
+
+    WIDTH = 24
+
+    def __init__(self, name: str):
+        self.name, self.page, self.pages = name, -1, 0
+        self.start = time.perf_counter()
+        self.shown = ""
+
+    def update(self, page: int, pages: int, fraction: float, step: str) -> None:
+        if page != self.page:
+            self.page, self.pages, self.start = page, pages, time.perf_counter()
+        self._draw(fraction, step)
+
+    def finish(self, note: str) -> None:
+        self._draw(1.0, note)
+        sys.stderr.write("\n")
+        self.shown = ""
+
+    def clear(self) -> None:
+        if self.shown:
+            sys.stderr.write("\r" + " " * len(self.shown) + "\r")
+            self.shown = ""
+
+    def _draw(self, fraction: float, step: str) -> None:
+        filled = round(self.WIDTH * fraction)
+        line = (
+            f"{self.name}  page {self.page + 1}/{self.pages} [{'#' * filled}{'.' * (self.WIDTH - filled)}]"
+            f" {fraction:4.0%}  {time.perf_counter() - self.start:3.0f}s  {step}"
+        )
+        if line != self.shown:
+            sys.stderr.write("\r" + line.ljust(len(self.shown)))
+            sys.stderr.flush()
+            self.shown = line
 
 
 if __name__ == "__main__":

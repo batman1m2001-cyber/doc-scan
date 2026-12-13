@@ -45,14 +45,15 @@ def load_page(path: Path | str, page: int = 0, dpi: int = 200) -> np.ndarray:
 
 
 def iter_pages(path: Path | str, dpi: int = 200):
-    """(page index, BGR image) for every page, opening the file once."""
+    """(page index, page count, BGR image) for every page, opening the file once."""
     path = Path(path)
     if path.suffix.lower() == ".pdf":
         pdf = PDF(path)
         for i in range(len(pdf.pages)):
-            yield i, pdf.render(i, dpi)
+            yield i, len(pdf.pages), pdf.render(i, dpi)
     else:
         with Image.open(path) as im:
-            for i in range(getattr(im, "n_frames", 1)):
+            n = getattr(im, "n_frames", 1)
+            for i in range(n):
                 im.seek(i)
-                yield i, _bgr(im)
+                yield i, n, _bgr(im)

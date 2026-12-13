@@ -6,6 +6,7 @@ read page -> fix orientation -> unwarp (optional) -> detect text -> recognise te
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 
@@ -55,22 +56,35 @@ class OCR:
         unwarp: bool = False,
         textline_ori: bool = False,
         deskew_min_angle: float = 0.3,
+        progress: Callable[[float, str], None] | None = None,
     ) -> dict:
         """OCR one BGR page. `box` is on the processed page (upright, flattened);
-        `src_box` is the same word on the input page."""
+        `src_box` is the same word on the input page.
+
+        `progress(fraction, step)` is called as the page advances (recognition is ~3/4 of the time)."""
+        report = progress or (lambda fraction, step: None)
+        report(0.0, "orientation")
         rotation = self.doc_ori(source)[0] if doc_ori else 0
         img = rotate90(source, -rotation) if rotation else source
         maps = None
         if unwarp:
+            report(0.02, "unwarping")
             img, maps = self.uvdoc(img)
+        report(0.05, "finding text")
         boxes, _ = self.det(img)
         skew = estimate_skew(boxes)
 
+        report(0.20, f"cropping {len(boxes)} lines")
         crops = [crop_box(img, b) for b in boxes]
         if textline_ori and crops:
             flipped = self.textline_ori(crops) > 0.9
             crops = [np.ascontiguousarray(c[::-1, ::-1]) if f else c for c, f in zip(crops, flipped)]
-        res = self.rec(crops) if crops else []
+
+        def reading(done: int, total: int) -> None:
+            report(0.25 + 0.75 * done / max(total, 1), f"reading line pieces {done}/{total}")
+
+        res = self.rec(crops, progress=reading) if crops else []
+        report(1.0, "done")
         texts, scores = [t for t, _ in res], [float(s) for _, s in res]
 
         # skew is only removed from the coordinates, so line grouping works on level boxes
@@ -104,9 +118,20 @@ def list_documents(source: Path | str) -> list[tuple[Path, str]]:
     return [(f, f.relative_to(source).as_posix()) for f in files]
 
 
-def ocr_document(path: Path | str, ocr: OCR | None = None, dpi: int = 200, name: str | None = None, **options):
-    """Yield one answer per page: {"id", "path", "page", ...OCR.page fields}."""
+def ocr_document(
+    path: Path | str,
+    ocr: OCR | None = None,
+    dpi: int = 200,
+    name: str | None = None,
+    progress: Callable[[int, int, float, str], None] | None = None,
+    **options,
+):
+    """Yield one answer per page: {"id", "path", "page", ...OCR.page fields}.
+
+    `progress(page index, page count, fraction of the page, step)` reports the work in progress."""
     ocr = ocr or OCR()
     path = Path(path)
-    for i, img in iter_pages(path, dpi):
-        yield {"id": f"{name or path.name}#{i + 1}", "path": str(path), "page": i, **ocr.page(img, **options)}
+    for i, n, img in iter_pages(path, dpi):
+        page_progress = (lambda f, step, i=i, n=n: progress(i, n, f, step)) if progress else None
+        answer = ocr.page(img, progress=page_progress, **options)
+        yield {"id": f"{name or path.name}#{i + 1}", "path": str(path), "page": i, **answer}
