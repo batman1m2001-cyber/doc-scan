@@ -15,12 +15,15 @@ needs_models = pytest.mark.skipif(not (MODELS / "vietocr_encoder.npz").exists(),
 
 def _page(text: str = "HELLO 2026", size=(900, 400)) -> Image.Image:
     im = Image.new("RGB", size, "white")
+    ImageDraw.Draw(im).text((60, 140), text, fill="black", font=_page_font())
+    return im
+
+
+def _page_font():
     try:
-        font = ImageFont.load_default(size=90)
+        return ImageFont.load_default(size=90)
     except (TypeError, OSError):  # Pillow without FreeType
         pytest.skip("needs a scalable font")
-    ImageDraw.Draw(im).text((60, 140), text, fill="black", font=font)
-    return im
 
 
 @pytest.mark.parametrize("degrees", [0, 90, 180, 270])
@@ -103,3 +106,19 @@ def test_the_flow_reads_a_page(tmp_path):
     (res,) = list(ocr_document(tmp_path / "p.png", OCR()))
     assert res["id"] == "p.png#1" and "HELLO" in res["text"]
     assert res["words"][0]["src_box"] == res["words"][0]["box"]
+
+
+@needs_models
+def test_worker_processes_read_the_same_text(tmp_path):
+    im = Image.new("RGB", (900, 500), "white")
+    font = _page_font()
+    ImageDraw.Draw(im).text((60, 60), "HELLO 2026", fill="black", font=font)
+    ImageDraw.Draw(im).text((60, 280), "DOC SCAN 47", fill="black", font=font)
+    im.save(tmp_path / "p.png")
+    alone, pooled = OCR(workers=1), OCR(workers=2)
+    try:
+        (a,) = list(ocr_document(tmp_path / "p.png", alone))
+        (b,) = list(ocr_document(tmp_path / "p.png", pooled))
+    finally:
+        pooled.close()
+    assert len(a["words"]) == 2 and a["text"] == b["text"] and "HELLO" in a["text"]

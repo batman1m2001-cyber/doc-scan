@@ -5,7 +5,7 @@ CPU OCR for scanned and photographed Vietnamese documents (PDF / images).
 It needs only **Python 3.11+ with numpy, scipy and Pillow**, which Anaconda already includes.
 There is nothing to install: no pip, no uv, no onnxruntime, no OpenCV, no DLLs. The neural networks
 run on a small numpy interpreter (`docscan/nn.py`), so it is slower than a native runtime
-(about 30 s per page) but produces the same results.
+(about 10-15 s per page on a 6-core laptop; it uses every CPU core) but produces the same results.
 
 ```
 read page (PDF/image) → fix rotation (0/90/180/270) → flatten page (UVDoc, optional)
@@ -29,6 +29,7 @@ python ocr.py scan.pdf -o scan.txt        :: text to a file of your choice
 python ocr.py C:\scans                    :: every PDF/image in a folder (and its subfolders)
 python ocr.py photo.jpg --unwarp          :: photographed or curled page: flatten it first
 python ocr.py scan.pdf -o scan.jsonl      :: JSON per page: lines, words, boxes, scores
+python ocr.py scan.pdf --workers 2        :: fewer parallel processes (default: one per CPU core)
 python ocr.py --help                      :: all options
 ```
 

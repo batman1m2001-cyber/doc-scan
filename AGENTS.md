@@ -35,6 +35,8 @@ and models together as one zip from a GitHub release (`slim-vN`): unzip and run,
   content stream; no text/vector rendering).
 - `docscan/det.py`, `cls.py`, `rec.py`, `unwarp.py`, `geometry.py`, `io.py`: the steps, ported
   from `main`'s `src/ocr/` with the same parameters.
+- `docscan/parallel.py`: worker processes (stdlib multiprocessing, spawn) that crop and read the lines;
+  `ocr_document` overlaps finding text on page N+1 with reading page N.
 - `DOCSCAN_MODELS` (env) is the only setting read from the environment.
 - Images are BGR uint8 numpy arrays between steps.
 

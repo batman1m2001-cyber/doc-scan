@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--unwarp", action="store_true", help="flatten curled/photographed pages (UVDoc)")
     ap.add_argument("--textline-ori", action="store_true", help="fix upside-down text lines")
     ap.add_argument("--no-doc-ori", action="store_true", help="skip the page rotation check")
+    ap.add_argument("--workers", type=int, help="parallel processes (default: one per CPU core, as RAM allows)")
     ap.add_argument("--models", type=Path, default=MODELS, help=f"model folder (default {MODELS})")
     args = ap.parse_args(argv)
 
@@ -38,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"models missing in {args.models}: unzip the doc-scan-slim release zip", file=sys.stderr)
         return 1
     out = args.out or ROOT / "out" / f"{args.input.resolve().name}.txt"
-    ocr = OCR(args.models)
+    ocr = OCR(args.models, args.workers)
     options = dict(doc_ori=not args.no_doc_ori, unwarp=args.unwarp, textline_ori=args.textline_ori)
     as_json = out.suffix.lower() == ".jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -71,16 +72,19 @@ class ProgressBar:
 
     def __init__(self, name: str):
         self.name, self.page, self.pages = name, -1, 0
-        self.start = time.perf_counter()
+        self.start = self.mark = time.perf_counter()
         self.shown = ""
 
     def update(self, page: int, pages: int, fraction: float, step: str) -> None:
-        if page != self.page:
-            self.page, self.pages, self.start = page, pages, time.perf_counter()
+        if page != self.page or pages != self.pages:
+            self.page, self.pages = page, pages
+            self.start = self.mark  # a page's clock starts when the one before it finished
+
         self._draw(fraction, step)
 
     def finish(self, note: str) -> None:
         self._draw(1.0, note)
+        self.mark = time.perf_counter()
         sys.stderr.write("\n")
         self.shown = ""
 
@@ -92,7 +96,7 @@ class ProgressBar:
     def _draw(self, fraction: float, step: str) -> None:
         filled = round(self.WIDTH * fraction)
         line = (
-            f"{self.name}  page {self.page + 1}/{self.pages} [{'#' * filled}{'.' * (self.WIDTH - filled)}]"
+            f"{self.name}  page {self.page + 1}/{self.pages or '?'} [{'#' * filled}{'.' * (self.WIDTH - filled)}]"
             f" {fraction:4.0%}  {time.perf_counter() - self.start:3.0f}s  {step}"
         )
         if line != self.shown:
